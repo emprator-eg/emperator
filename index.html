@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دخول محمي</title>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#f1e7d6">
+<style>
+:root{--bg:#f1e7d6;--card:#faf4e8;--ink:#3b2f22;--ink2:#7a6a58;--acc:#b5834a;--acc2:#8e5f2c;--line:#dfd0b5}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Noto Sans Arabic","Cairo",Tahoma,Arial,sans-serif;line-height:1.7;font-size:16px;display:flex;align-items:center;justify-content:center;padding:22px}
+.box{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 22px;box-shadow:0 10px 30px rgba(90,60,20,.12);text-align:center}
+.ic{width:54px;height:54px;border-radius:50%;background:#efe0c8;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:26px}
+h1{font-size:19px;margin:0 0 6px}
+p{color:var(--ink2);font-size:14px;margin:0 0 18px}
+label{display:block;text-align:right;font-size:13px;color:var(--ink2);margin:0 0 6px}
+input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;font:inherit;color:var(--ink);direction:ltr;text-align:left}
+input:focus{outline:2px solid var(--acc);outline-offset:1px}
+button{width:100%;margin-top:12px;padding:12px 14px;border:0;border-radius:12px;background:var(--acc2);color:#fff8ec;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.65;cursor:default}
+.err{color:#a5321f;font-size:13px;min-height:20px;margin-top:10px}
+.sp{display:none;margin-top:10px;font-size:13px;color:var(--ink2)}
+.sp.on{display:block}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="ic">🔒</div>
+  <h1>الموقع محمي</h1>
+  <p>اكتب كلمة السر علشان تفتح الموقع.</p>
+  <form id="f" autocomplete="off">
+    <label for="p">كلمة السر</label>
+    <input id="p" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password" required>
+    <button id="b" type="submit">دخول</button>
+  </form>
+  <div class="err" id="e"></div>
+  <div class="sp" id="s">بيتحقق…</div>
+</div>
+<script>
+(function(){
+var ITER=600000, KEY='empr_k2', buf=null;
+var f=document.getElementById('f'), inp=document.getElementById('p'), btn=document.getElementById('b'),
+    err=document.getElementById('e'), sp=document.getElementById('s');
+function dec(s){return new TextDecoder().decode(s)}
+async function load(){
+  if(buf) return buf;
+  var r=await fetch('data.enc',{cache:'no-store'});
+  if(!r.ok) throw new Error('net');
+  buf=new Uint8Array(await r.arrayBuffer());
+  return buf;
+}
+async function unlock(pw){
+  var b=await load();
+  if(dec(b.slice(0,5))!=='EMPR1') throw new Error('fmt');
+  var salt=b.slice(5,21), iv=b.slice(21,33), ct=b.slice(33);
+  var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  var key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:iv},key,ct);
+  return dec(pt);
+}
+async function go(pw,silent){
+  if(!silent){err.textContent='';btn.disabled=true;sp.classList.add('on')}
+  try{
+    var html=await unlock(pw);
+    try{localStorage.setItem(KEY,pw)}catch(_){}
+    document.open();document.write(html);document.close();
+  }catch(x){
+    if(!silent){
+      err.textContent=(x&&x.message==='net')?'مش قادر أحمل الموقع. اتأكد من النت وجرب تاني.':'كلمة السر غلط.';
+      btn.disabled=false;sp.classList.remove('on');
+    }
+    try{localStorage.removeItem(KEY)}catch(_){}
+    inp.focus();
+  }
+}
+f.addEventListener('submit',function(ev){ev.preventDefault();var v=inp.value;if(!v)return;go(v,false)});
+try{var saved=localStorage.getItem(KEY);if(saved){inp.value=saved;go(saved,true)}}catch(_){}
+})();
+</script>
+</body>
+</html>
